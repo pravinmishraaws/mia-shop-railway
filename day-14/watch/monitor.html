@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Mia monitor</title>
+<style>
+  body { font-family: sans-serif; max-width: 900px;
+         margin: 40px auto; }
+  .cards { display: flex; flex-wrap: wrap; gap: 8px; }
+  .card { border: 1px solid #ccc; padding: 8px 12px;
+          min-width: 120px; }
+  .card b { display: block; font-size: 24px; }
+  .you { color: #555; }
+  .wait { color: #a60; }
+  .error { color: #b00; }
+  table { border-collapse: collapse; margin: 8px 0; }
+  td, th { border-bottom: 1px solid #ddd;
+           padding: 4px 8px; text-align: left; }
+  .step { color: #555; margin: 2px 0 2px 16px; }
+  svg text { font-size: 11px; fill: #555; }
+</style>
+</head>
+<body>
+<h1>Mia monitor</h1>
+<p class="you">Little Leaf Tea. Refreshes every 10 seconds.</p>
+<div class="cards" id="cards"></div>
+<h2>Cost per day, last 14 days</h2>
+<svg id="cost" width="900" height="160"></svg>
+<h2>Tool calls by tool</h2>
+<svg id="tools" width="900" height="160"></svg>
+<h2>Latest conversations</h2>
+<div id="activity"></div>
+<h2>Refunds waiting for the team</h2>
+<table id="waiting"></table>
+<h2>Stock and reorders</h2>
+<table id="stock"></table>
+<table id="reorders"></table>
+<h2>Test results</h2>
+<table id="tests"></table>
+<script>
+function add(parent, tag, text, kind) {
+  const item = document.createElement(tag);
+  if (text !== undefined) item.textContent = text;
+  if (kind) item.className = kind;
+  parent.append(item);
+  return item;
+}
+function dollars(cost) {
+  return "$" + cost.toFixed(4);
+}
+function cards(today) {
+  const box = document.getElementById("cards");
+  box.replaceChildren();
+  const shown = [
+    ["Conversations today", today.conversations],
+    ["Reorders today", today.orders],
+    ["Refunds paid today", today.refunds_paid],
+    ["Refunds held", today.refunds_held],
+    ["Cost today", dollars(today.cost_today)],
+    ["Cost, 7 days", dollars(today.cost_week)],
+    ["Per conversation", dollars(today.cost_per_conversation)],
+    ["Failed checks", today.failed_checks],
+  ];
+  for (const [name, value] of shown) {
+    const card = add(box, "div", name, "card");
+    add(card, "b", value);
+  }
+}
+function bars(id, labels, values, show) {
+  const svg = document.getElementById(id);
+  svg.replaceChildren();
+  const most = Math.max(...values, 0.000001);
+  const width = 900 / Math.max(values.length, 1);
+  values.forEach((value, n) => {
+    const height = 110 * value / most;
+    const x = n * width;
+    const bar = document.createElementNS(
+      "http://www.w3.org/2000/svg", "rect");
+    bar.setAttribute("x", x + 2);
+    bar.setAttribute("y", 120 - height);
+    bar.setAttribute("width", width - 4);
+    bar.setAttribute("height", height);
+    bar.setAttribute("rx", 4);
+    bar.setAttribute("fill", "#a60");
+    const tip = document.createElementNS(
+      "http://www.w3.org/2000/svg", "title");
+    tip.textContent = labels[n] + ": " + show(value);
+    bar.append(tip);
+    svg.append(bar);
+    const label = document.createElementNS(
+      "http://www.w3.org/2000/svg", "text");
+    label.setAttribute("x", x + 2);
+    label.setAttribute("y", 140);
+    label.textContent = labels[n];
+    svg.append(label);
+  });
+}
+function activity(talks) {
+  const box = document.getElementById("activity");
+  box.replaceChildren();
+  if (talks.length === 0) add(box, "p", "No conversations yet.");
+  for (const talk of talks) {
+    let kind = "";
+    if (talk.status === "waiting for the team") kind = "wait";
+    if (talk.status === "failed") kind = "error";
+    add(box, "p", talk.started + "  " + talk.customer + "  "
+        + talk.status + "  " + dollars(talk.cost), kind);
+    for (const step of talk.steps) {
+      let line = step.time.slice(11) + "  " + step.kind
+          + "  " + step.name + "  " + step.status;
+      if (step.kind === "model") {
+        line += "  " + step.model + "  " + step.tokens_in
+            + " in, " + step.tokens_out + " out";
+      }
+      add(box, "p", line + "  " + step.note, "step");
+    }
+  }
+}
+function table(id, head, lines) {
+  const box = document.getElementById(id);
+  box.replaceChildren();
+  const top = add(box, "tr");
+  for (const name of head) add(top, "th", name);
+  for (const cells of lines) {
+    const row = add(box, "tr");
+    for (const cell of cells) add(row, "td", cell);
+  }
+}
+async function refresh() {
+  const sent = await fetch("/monitor/data");
+  const got = await sent.json();
+  cards(got.today);
+  bars("cost", got.cost_per_day.map(d => d.day.slice(5)),
+       got.cost_per_day.map(d => d.cost), dollars);
+  bars("tools", got.tools.map(t => t.name),
+       got.tools.map(t => t.calls), calls => calls + " calls");
+  activity(got.conversations);
+  table("waiting", ["Time", "Customer", "Asks"],
+        got.refunds_waiting.map(r => [r.time, r.customer, r.note]));
+  table("stock", ["Tea", "Tins"], Object.entries(got.stock));
+  table("reorders", ["Reordered tea", "Tins"],
+        got.reorders.map(r => [r.tea, r.tins]));
+  table("tests", ["Question", "Result", "Problems"],
+        got.tests.map(t => [t.question,
+          t.problems.length ? "FAIL" : "PASS",
+          t.problems.join("; ")]));
+}
+refresh();
+setInterval(refresh, 10000);
+</script>
+</body>
+</html>

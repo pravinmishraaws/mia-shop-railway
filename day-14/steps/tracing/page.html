@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Little Leaf Tea</title>
+<style>
+  body { font-family: sans-serif; max-width: 600px;
+         margin: 40px auto; }
+  #chat p { margin: 8px 0; }
+  .you { color: #555; }
+  .wait { color: #a60; }
+</style>
+</head>
+<body>
+<h1>Little Leaf Tea</h1>
+<p>Name: <input id="name" value="riya"></p>
+<div id="chat"></div>
+<input id="text" size="50">
+<button onclick="send()">Send</button>
+<script>
+async function send() {
+  const box = document.getElementById("text");
+  const text = box.value;
+  box.value = "";
+  show("you", "You: " + text);
+  const sent = await fetch("/chat", {
+    method: "POST",
+    headers: {"Content-Type": "application/json"},
+    body: JSON.stringify({
+      customer: document.getElementById("name").value,
+      text: text})
+  });
+  const got = await sent.json();
+  if (!sent.ok) {
+    show("wait", "Please type a name and a question.");
+    return;
+  }
+  let reply = got.reply;
+  if (!reply) reply = "Sorry, no answer. Please ask again.";
+  show(got.waiting ? "wait" : "mia", "Mia: " + reply);
+}
+function show(kind, text) {
+  const line = document.createElement("p");
+  line.className = kind;
+  line.textContent = text;
+  document.getElementById("chat").append(line);
+}
+</script>
+</body>
+</html>

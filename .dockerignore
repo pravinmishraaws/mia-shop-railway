@@ -1,0 +1,11 @@
+.env
+.env.*
+data/mia.db
+data/saved.db*
+data/refunds.json
+data/reorders.json
+data/results.json
+data/server.*.log
+data/page*.log
+.venv
+**/__pycache__

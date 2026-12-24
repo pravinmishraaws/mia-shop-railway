@@ -1,0 +1,22 @@
+# Your keys: never in Git. The example files hold names only, so they stay.
+.env
+.env.*
+!.env.example
+!.env.local-example
+!.env.docker.example
+
+# Your Python and its packages
+.venv/
+__pycache__/
+
+# Files Mia makes as you go. They are yours, so git pull leaves them alone.
+# data/store.json is NOT in this list: you build it on Day 6, and the
+# Railway guide on Day 14 pushes it, because the server needs it.
+data/mia.db
+data/saved.db*
+data/refunds.json
+data/reorders.json
+results.json
+*.log
+your-own-agent/example/helper.db*
+your-own-agent/example/store.json
